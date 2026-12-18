@@ -1751,7 +1751,20 @@
     // PWA service worker（单文件离线版没有 sw.js，跳过；线上版通过 __SW_URL__ 指定）
     const swUrl = window.__SW_URL__ || 'sw.js';
     if (!window.__SINGLE_FILE__ && 'serviceWorker' in navigator && (window.__SW_URL__ || location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-      window.addEventListener('load', () => { navigator.serviceWorker.register(swUrl).catch(() => {}); });
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register(swUrl).then(reg => {
+          // 有新版本 Service Worker 接管时，自动刷新一次页面，确保看到最新版（同一会话只刷一次，避免死循环）
+          let done = false;
+          navigator.serviceWorker.addEventListener('controllerchange', () => {
+            if (done) return;
+            let reloaded = false;
+            try { reloaded = sessionStorage.getItem('llAutoReload') === '1'; sessionStorage.setItem('llAutoReload', '1'); } catch (e) {}
+            done = true;
+            if (!reloaded) location.reload();
+          });
+          if (reg.waiting) reg.waiting.postMessage('skipWaiting');
+        }).catch(() => {});
+      });
     }
     // 跨天回到前台时刷新
     document.addEventListener('visibilitychange', () => { if (!document.hidden && !sheetOpen) renderAll(); });
