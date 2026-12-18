@@ -76,6 +76,9 @@
   // 图案锁单独存（避免和账本数据混淆），pattern 为 3x3 点位序号数组
   const LOCK_KEY = 'loanLedger.lock';
   let lockCfg = { enabled: false, pattern: null, backupCode: '' };
+  // 银行分组折叠状态单独存：{ 银行名: true 表示收起 }
+  const FOLD_KEY = 'loanLedger.fold';
+  let foldCfg = {};
   let SCHED = new Map();
 
   function loadState() {
@@ -105,6 +108,15 @@
   }
   function saveLock() {
     try { localStorage.setItem(LOCK_KEY, JSON.stringify(lockCfg)); } catch (e) {}
+  }
+  function loadFold() {
+    try {
+      const d = JSON.parse(localStorage.getItem(FOLD_KEY));
+      if (d && typeof d === 'object') foldCfg = d;
+    } catch (e) { foldCfg = {}; }
+  }
+  function saveFold() {
+    try { localStorage.setItem(FOLD_KEY, JSON.stringify(foldCfg)); } catch (e) {}
   }
   function uid() { return 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
   function bbDismissed() {
@@ -558,41 +570,67 @@
       list.innerHTML = `<div class="empty"><b>还没有贷款</b>点右上角「+ 添加贷款」，填上银行、金额、利率和每月还款日<br>系统会自动帮你算好每一期该还多少</div>`;
       return;
     }
-    list.innerHTML = state.loans.map(loan => {
-      const sched = schedOf(loan);
-      const s = loanStats(loan, sched);
-      const bk = bankMeta(loan.bank);
-      const pct = Math.round(s.pct * 100);
-      let strip;
-      if (s.done) strip = `<span>已全部还清 · 共 ${s.total} 期</span><span class="ok">已结清</span>`;
-      else if (s.next) {
-        const d = daysBetween(s.next.p.due, today0());
-        let rtxt = d > 0 ? `还有 ${d} 天` : (d === 0 ? '就是今天' : `逾期 ${-d} 天`);
-        const cls = d <= 3 ? 'urgent' : 'ok';
-        strip = `<span>下次还款 <b>${fmtDate(s.next.p.due)}</b> · ¥${fmt(s.next.p.amount)}</span><span class="${cls}">${rtxt}</span>`;
-      } else strip = '';
-      const monthly = (s.next ? s.next.p.amount : sched[0].amount);
-      return `<div class="loan-card card" data-loan="${loan.id}">
-        <div class="loan-top">
-          ${bankAvatar(loan.bank)}
-          <div class="loan-name-wrap">
-            <div class="loan-name">${esc(loan.name)}</div>
-            <div class="loan-bank"><span>${esc(loan.bank)}</span><i class="dot" style="width:3px;height:3px;border-radius:50%;background:var(--ink3);display:inline-block"></i><span>${TYPES[loan.type] || ''} · 年利率 ${loan.annualRate}%</span></div>
+    // 按银行分组（保持各银行首次出现顺序），同一银行的贷款折叠到一起
+    const groups = new Map();
+    state.loans.forEach(loan => {
+      const b = loan.bank || '其他';
+      if (!groups.has(b)) groups.set(b, []);
+      groups.get(b).push(loan);
+    });
+    list.innerHTML = Array.from(groups.entries()).map(([bank, loans]) => {
+      if (loans.length < 2) return loans.map(loanCardHTML).join(''); // 单笔照旧，不套折叠
+      const collapsed = !!foldCfg[bank];
+      let gRemain = 0, gActive = 0;
+      loans.forEach(l => { const s = loanStats(l, schedOf(l)); gRemain += s.remaining; if (!s.done) gActive++; });
+      const cards = loans.map(loanCardHTML).join('');
+      return `<div class="bank-group ${collapsed ? 'collapsed' : ''}" data-bank="${esc(bank)}">
+        <div class="bank-group-head" data-group-bank="${esc(bank)}">
+          ${bankAvatar(bank)}
+          <div class="bank-group-tx">
+            <b>${esc(bank)}</b>
+            <span>${loans.length} 笔${gActive ? ' · ' + gActive + ' 笔在还' : ' · 已结清'} · 剩余本金 ¥${fmtShort(gRemain).slice(1)}</span>
           </div>
-          <svg class="loan-chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+          <svg class="bank-group-chev" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
         </div>
-        <div class="loan-prog">
-          <div class="lbl"><span>已还 ${s.paidCount} / ${s.total} 期</span><span>${pct}%</span></div>
-          <div class="bar ${s.done ? 'green' : ''}"><i style="width:${pct}%"></i></div>
-        </div>
-        <div class="loan-next-strip">${strip}</div>
-        <div class="loan-metrics">
-          <div class="m"><div class="k">${s.done ? '最后一期' : '下期应还'}</div><div class="v">¥${fmt(monthly)}</div></div>
-          <div class="m"><div class="k">剩余本金</div><div class="v">¥${fmtShort(s.remaining).slice(1)}</div></div>
-          <div class="m"><div class="k">借款总额</div><div class="v">¥${fmtShort(loan.principal).slice(1)}</div></div>
-        </div>
+        <div class="bank-group-items">${cards}</div>
       </div>`;
     }).join('');
+  }
+
+  // 单张贷款卡片 HTML（分组与单笔共用）
+  function loanCardHTML(loan) {
+    const sched = schedOf(loan);
+    const s = loanStats(loan, sched);
+    const pct = Math.round(s.pct * 100);
+    let strip;
+    if (s.done) strip = `<span>已全部还清 · 共 ${s.total} 期</span><span class="ok">已结清</span>`;
+    else if (s.next) {
+      const d = daysBetween(s.next.p.due, today0());
+      let rtxt = d > 0 ? `还有 ${d} 天` : (d === 0 ? '就是今天' : `逾期 ${-d} 天`);
+      const cls = d <= 3 ? 'urgent' : 'ok';
+      strip = `<span>下次还款 <b>${fmtDate(s.next.p.due)}</b> · ¥${fmt(s.next.p.amount)}</span><span class="${cls}">${rtxt}</span>`;
+    } else strip = '';
+    const monthly = (s.next ? s.next.p.amount : sched[0].amount);
+    return `<div class="loan-card card" data-loan="${loan.id}">
+      <div class="loan-top">
+        ${bankAvatar(loan.bank)}
+        <div class="loan-name-wrap">
+          <div class="loan-name">${esc(loan.name)}</div>
+          <div class="loan-bank"><span>${esc(loan.bank)}</span><i class="dot" style="width:3px;height:3px;border-radius:50%;background:var(--ink3);display:inline-block"></i><span>${TYPES[loan.type] || ''} · 年利率 ${loan.annualRate}%</span></div>
+        </div>
+        <svg class="loan-chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+      </div>
+      <div class="loan-prog">
+        <div class="lbl"><span>已还 ${s.paidCount} / ${s.total} 期</span><span>${pct}%</span></div>
+        <div class="bar ${s.done ? 'green' : ''}"><i style="width:${pct}%"></i></div>
+      </div>
+      <div class="loan-next-strip">${strip}</div>
+      <div class="loan-metrics">
+        <div class="m"><div class="k">${s.done ? '最后一期' : '下期应还'}</div><div class="v">¥${fmt(monthly)}</div></div>
+        <div class="m"><div class="k">剩余本金</div><div class="v">¥${fmtShort(s.remaining).slice(1)}</div></div>
+        <div class="m"><div class="k">借款总额</div><div class="v">¥${fmtShort(loan.principal).slice(1)}</div></div>
+      </div>
+    </div>`;
   }
 
   /* =========================================================
@@ -1652,8 +1690,18 @@
       const row = e.target.closest('.bill'); if (!row) return;
       openRecordSheet(row.getAttribute('data-loan'), row.getAttribute('data-key') || row.getAttribute('data-ym'));
     });
-    // 贷款卡片点击 → 详情
+    // 银行分组头点击 → 折叠/展开（同银行贷款收拢）
     $('loansList').addEventListener('click', e => {
+      const head = e.target.closest('.bank-group-head');
+      if (head) {
+        const bank = head.getAttribute('data-group-bank');
+        const grp = head.closest('.bank-group');
+        const nowCollapsed = !grp.classList.contains('collapsed');
+        grp.classList.toggle('collapsed', nowCollapsed);
+        foldCfg[bank] = nowCollapsed;
+        saveFold();
+        return;
+      }
       const card = e.target.closest('.loan-card'); if (!card) return;
       openLoanDetail(card.getAttribute('data-loan'));
     });
@@ -1673,6 +1721,7 @@
      ========================================================= */
   function init() {
     if (!loadState()) seedDemo();
+    loadFold();
     rebuildCache();
     autoMarkPastPaid(); // 启动即把今天前的历史账单补记为已还，不用逐期点
     saveState();
