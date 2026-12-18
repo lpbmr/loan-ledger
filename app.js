@@ -439,6 +439,34 @@
     </div>`;
   }
 
+  // 账单按银行分组（首页本月账单用），组头显示该银行本月合计，复用 foldCfg 折叠状态
+  function groupBillsHTML(list) {
+    const groups = new Map();
+    list.forEach(b => {
+      const bank = (b.loan && b.loan.bank) || '其他';
+      if (!groups.has(bank)) groups.set(bank, []);
+      groups.get(bank).push(b);
+    });
+    return Array.from(groups.entries()).map(([bank, items]) => {
+      if (items.length < 2) return items.map(billRowHTML).join(''); // 单笔照旧
+      const collapsed = !!foldCfg[bank];
+      let due = 0, paidCnt = 0;
+      items.forEach(b => { due += Number(b.p.amount) || 0; if (b.st === 'paid') paidCnt++; });
+      const rows = items.map(billRowHTML).join('');
+      return `<div class="bank-group ${collapsed ? 'collapsed' : ''}" data-bank="${esc(bank)}">
+        <div class="bank-group-head" data-group-bank="${esc(bank)}">
+          ${bankAvatar(bank)}
+          <div class="bank-group-tx">
+            <b>${esc(bank)}</b>
+            <span>${items.length} 笔 · 应还 ¥${fmt(due)} · ${paidCnt}/${items.length} 已还</span>
+          </div>
+          <svg class="bank-group-chev" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        </div>
+        <div class="bank-group-items">${rows}</div>
+      </div>`;
+    }).join('');
+  }
+
   /* =========================================================
      首页
      ========================================================= */
@@ -522,7 +550,7 @@
     } else if (!mb.list.length) {
       box.innerHTML = `<div class="empty">这个月没有需要还的账单</div>`;
     } else {
-      box.innerHTML = mb.list.map(billRowHTML).join('');
+      box.innerHTML = groupBillsHTML(mb.list);
     }
 
     // year mini chart
@@ -1690,18 +1718,21 @@
       const row = e.target.closest('.bill'); if (!row) return;
       openRecordSheet(row.getAttribute('data-loan'), row.getAttribute('data-key') || row.getAttribute('data-ym'));
     });
-    // 银行分组头点击 → 折叠/展开（同银行贷款收拢）
-    $('loansList').addEventListener('click', e => {
+    // 银行分组头点击 → 折叠/展开（首页账单 + 贷款页共用，全 App 折叠状态统一）
+    document.addEventListener('click', e => {
       const head = e.target.closest('.bank-group-head');
-      if (head) {
-        const bank = head.getAttribute('data-group-bank');
-        const grp = head.closest('.bank-group');
-        const nowCollapsed = !grp.classList.contains('collapsed');
-        grp.classList.toggle('collapsed', nowCollapsed);
-        foldCfg[bank] = nowCollapsed;
-        saveFold();
-        return;
-      }
+      if (!head) return;
+      const bank = head.getAttribute('data-group-bank');
+      const grp = head.closest('.bank-group');
+      const nowCollapsed = !grp.classList.contains('collapsed');
+      grp.classList.toggle('collapsed', nowCollapsed);
+      foldCfg[bank] = nowCollapsed;
+      saveFold();
+      // 同步其它页面同一银行的分组显示状态
+      document.querySelectorAll('.bank-group[data-bank="' + (window.CSS && CSS.escape ? CSS.escape(bank) : bank) + '"]').forEach(g => g.classList.toggle('collapsed', nowCollapsed));
+    });
+    // 贷款卡片点击 → 详情
+    $('loansList').addEventListener('click', e => {
       const card = e.target.closest('.loan-card'); if (!card) return;
       openLoanDetail(card.getAttribute('data-loan'));
     });
