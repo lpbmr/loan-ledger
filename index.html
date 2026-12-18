@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="贷款账本">
+<meta name="theme-color" content="#F3F5F9">
+<title>贷款账本</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app" id="app">
+
+  <!-- ============ 首页 ============ -->
+  <section class="page active" id="page-home">
+    <div class="hero">
+      <div class="hero-top">
+        <span id="heroDate">2026年12月</span>
+        <button class="icon-btn" id="btnSettings" aria-label="设置">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1.1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+      <div class="hero-label">本月已还</div>
+      <div class="hero-amount" id="heroPaid"><span class="cur">¥</span><span class="int">0</span><span class="dec">.00</span></div>
+      <div class="hero-sub" id="heroSub">本月应还 ¥0 · 还差 ¥0</div>
+      <div class="progress"><i id="heroBar" style="width:0%"></i></div>
+      <div class="hero-foot" id="heroFoot"></div>
+    </div>
+
+    <div id="demoBanner" class="demo-banner" style="display:none">
+      <div><b>当前是示例数据</b><span>随便点点看看效果，满意后清空再录你自己的贷款</span></div>
+      <button id="btnClearDemo">清空示例</button>
+    </div>
+
+    <div id="backupBanner" class="backup-banner" style="display:none">
+      <span class="bi"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></span>
+      <div><b id="backupBannerTitle">建议导出一次备份</b><span id="backupBannerSub">数据只在这台手机，导出后换机卸载都能恢复</span></div>
+      <button id="btnBackupNow">去备份</button>
+    </div>
+
+    <div class="stat3 card" id="homeStats"></div>
+
+    <div class="memo-card" id="memoCard">
+      <div class="memo-head">
+        <div class="memo-title"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg> 我的备注</div>
+        <button class="memo-edit" id="btnMemoEdit">编辑</button>
+      </div>
+      <div class="memo-body" id="memoBody"></div>
+    </div>
+
+    <div class="sec">
+      <h2>本月账单</h2>
+      <span class="sec-note" id="homeMonthNote"></span>
+    </div>
+    <div class="bill-list" id="homeBills"></div>
+
+    <div class="sec">
+      <h2>今年还款进度</h2>
+      <a class="more" data-goto="stats">看统计 ›</a>
+    </div>
+    <div class="card" id="homeYearCard"></div>
+    <div style="height:16px"></div>
+  </section>
+
+  <!-- ============ 还款 ============ -->
+  <section class="page" id="page-bills">
+    <div class="phead">
+      <h1>还款账单</h1>
+      <p>每一期哪天还、还多少、还了没</p>
+    </div>
+    <div class="mnav">
+      <button class="mnav-btn" id="btnPrevMonth" aria-label="上一月">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <div class="mnav-title"><b id="billsMonthTitle">2026年12月</b><button id="btnBackCur" class="mini-link" style="display:none">回到本月</button></div>
+      <button class="mnav-btn" id="btnNextMonth" aria-label="下一月">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+      </button>
+    </div>
+    <div class="m-sum card" id="billsSummary"></div>
+    <div class="bill-list" id="billsList"></div>
+    <div style="height:16px"></div>
+  </section>
+
+  <!-- ============ 贷款 ============ -->
+  <section class="page" id="page-loans">
+    <div class="phead phead-row">
+      <div>
+        <h1>我的贷款</h1>
+        <p id="loansSub">共 0 笔</p>
+      </div>
+      <button class="add-btn" id="btnAddLoan">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        添加贷款
+      </button>
+    </div>
+    <div class="loan-list" id="loansList"></div>
+    <div style="height:16px"></div>
+  </section>
+
+  <!-- ============ 统计 ============ -->
+  <section class="page" id="page-stats">
+    <div class="phead phead-row">
+      <div>
+        <h1>还款统计</h1>
+        <p>钱花在哪儿、还了多少，一眼看清</p>
+      </div>
+    </div>
+    <div class="mnav">
+      <button class="mnav-btn" id="btnPrevYear" aria-label="上一年">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <div class="mnav-title"><b id="statsYearTitle">2026年</b></div>
+      <button class="mnav-btn" id="btnNextYear" aria-label="下一年">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+      </button>
+    </div>
+    <div id="statsBody"></div>
+    <div style="height:16px"></div>
+  </section>
+
+  <!-- ============ 底部导航 ============ -->
+  <nav class="tabbar" id="tabbar">
+    <button class="tab active" data-tab="home">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>
+      <span>总览</span>
+    </button>
+    <button class="tab" data-tab="bills">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 15h3M8 18h6"/></svg>
+      <span>账单</span>
+    </button>
+    <button class="tab" data-tab="loans">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5 12 4l9 5.5"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 20h18"/></svg>
+      <span>贷款</span>
+    </button>
+    <button class="tab" data-tab="stats">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>
+      <span>统计</span>
+    </button>
+  </nav>
+</div>
+
+<div id="sheetRoot"></div>
+<div id="confirmRoot"></div>
+<div id="lockRoot"></div>
+<div id="toast" class="toast"></div>
+<div class="install-tip" id="installTip" style="display:none">
+  <span>在 Safari 点底部 <b>分享</b> → <b>添加到主屏幕</b>，就能全屏当 App 用</span>
+  <button id="tipClose">知道了</button>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

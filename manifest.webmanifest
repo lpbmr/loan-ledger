@@ -1,0 +1,16 @@
+{
+  "name": "贷款账本",
+  "short_name": "贷款账本",
+  "description": "多银行多还款日贷款记录与还款统计，每月还了多少、今年还了多少，一目了然",
+  "lang": "zh-CN",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F2F4F8",
+  "theme_color": "#F2F4F8",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
