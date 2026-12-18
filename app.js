@@ -79,6 +79,9 @@
   // 银行分组折叠状态单独存：{ 银行名: true 表示收起 }
   const FOLD_KEY = 'loanLedger.fold';
   let foldCfg = {};
+  // 头像与昵称单独存（头像为压缩后的 dataURL，不进业务备份）
+  const AVATAR_KEY = 'loanLedger.avatar';
+  const NICK_KEY = 'loanLedger.nickname';
   let SCHED = new Map();
 
   function loadState() {
@@ -470,9 +473,55 @@
   /* =========================================================
      首页
      ========================================================= */
+  // 头像渲染：有自定义图片显示图片，否则显示昵称/默认首字
+  function renderAvatar() {
+    const btn = $('btnAvatar'); if (!btn) return;
+    let img = btn.querySelector('img');
+    let initial = $('avatarInitial');
+    let dataUrl = '';
+    try { dataUrl = localStorage.getItem(AVATAR_KEY) || ''; } catch (e) {}
+    if (dataUrl) {
+      if (!img) { img = document.createElement('img'); img.alt = '头像'; btn.insertBefore(img, btn.firstChild); }
+      img.src = dataUrl;
+      if (initial) initial.style.display = 'none';
+    } else {
+      if (img) img.remove();
+      if (initial) {
+        initial.style.display = '';
+        let nick = ''; try { nick = localStorage.getItem(NICK_KEY) || ''; } catch (e) {}
+        initial.textContent = nick ? nick.slice(0, 1) : '财';
+      }
+    }
+  }
+
+  // 天气：默认隐藏，联网拿到才显示；失败静默隐藏，不影响记账
+  function loadWeather(force) {
+    const el = $('heroWeather'); if (!el) return;
+    // 用户可关闭天气
+    let off = false; try { off = localStorage.getItem('loanLedger.weatherOff') === '1'; } catch (e) {}
+    if (off) { el.style.display = 'none'; return; }
+    const WMO = { 0:['晴','☀️'],1:['多云','🌤️'],2:['多云','⛅'],3:['阴','☁️'],45:['雾','🌫️'],48:['雾','🌫️'],51:['小雨','🌦️'],53:['小雨','🌦️'],55:['中雨','🌧️'],61:['小雨','🌧️'],63:['中雨','🌧️'],65:['大雨','🌧️'],80:['阵雨','🌦️'],81:['阵雨','🌧️'],82:['暴雨','⛈️'],95:['雷阵雨','⛈️'] };
+    const url = 'https://api.open-meteo.com/v1/forecast?latitude=39.9042&longitude=116.4074&current=temperature_2m,weather_code&timezone=Asia%2FShanghai' + (force ? '&_t=' + Date.now() : '');
+    fetch(url)
+      .then(r => r.ok ? r.json() : Promise.reject())
+      .then(d => {
+        const c = d && d.current; if (!c) throw 0;
+        const m = WMO[c.weather_code] || ['天气','🌤️'];
+        el.innerHTML = `<span class="wt-emoji">${m[1]}</span><span>北京 ${m[0]} ${Math.round(c.temperature_2m)}°</span>`;
+        el.style.display = 'inline-flex';
+      })
+      .catch(() => { el.style.display = 'none'; });
+  }
+
   function renderHome() {
     const now = new Date(); const curYM = ymOf(now); const curYear = now.getFullYear();
+    // 头部：问候语 + 日期
+    const hh = now.getHours();
+    const greeting = hh < 6 ? '夜深了' : hh < 11 ? '早上好' : hh < 13 ? '中午好' : hh < 18 ? '下午好' : '晚上好';
+    const nick = (() => { try { return localStorage.getItem(NICK_KEY) || ''; } catch (e) { return ''; } })();
+    $('heroGreet').textContent = nick ? `${greeting}，${nick}` : greeting;
     $('heroDate').textContent = `${curYear}年${now.getMonth() + 1}月 · ${fmtDateFull(now)} ${weekCN(now)}`;
+    renderAvatar();
 
     const mb = monthBills(curYM);
     const pct = mb.due > 0 ? Math.min(100, mb.paid / mb.due * 100) : 0;
@@ -1697,6 +1746,54 @@
       if (go) switchTab(go.getAttribute('data-goto'));
     });
     $('btnSettings').onclick = openSettings;
+    // 头像：点圆形头像选照片，压缩到 256px 存本地
+    if ($('btnAvatar')) $('btnAvatar').onclick = () => { const f = $('avatarInput'); if (f) f.click(); };
+    if ($('avatarInput')) $('avatarInput').onchange = e => {
+      const file = e.target.files && e.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const S = 256;
+            const c = document.createElement('canvas'); c.width = S; c.height = S;
+            const ctx = c.getContext('2d');
+            const side = Math.min(img.width, img.height);
+            const sx = (img.width - side) / 2, sy = (img.height - side) / 2;
+            ctx.drawImage(img, sx, sy, side, side, 0, 0, S, S);
+            const data = c.toDataURL('image/jpeg', 0.82);
+            localStorage.setItem(AVATAR_KEY, data);
+            renderAvatar();
+            toast('头像已更新');
+          } catch (err) { toast('这张图片处理失败，换一张试试'); }
+        };
+        img.onerror = () => toast('这张图片打不开，换一张试试');
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+      e.target.value = '';
+    };
+    // 点问候语改昵称
+    if ($('heroGreet')) $('heroGreet').onclick = () => {
+      const cur = (() => { try { return localStorage.getItem(NICK_KEY) || ''; } catch (e) { return ''; } })();
+      openSheet('设置称呼', `<div class="field"><label>怎么称呼你</label><input class="input" id="nickInput" maxlength="12" placeholder="留空则不显示称呼" value="${esc(cur)}"></div>
+        <div class="memo-edit-tip" style="margin-top:8px">设置后会把问候语改成「下午好，你的称呼」。留空则不显示称呼。</div>
+        <button class="btn" type="button" id="nickSave" style="margin-top:14px">保存</button>`,
+        () => {
+          const save = () => {
+            const v = $('nickInput').value.trim();
+            try { if (v) localStorage.setItem(NICK_KEY, v); else localStorage.removeItem(NICK_KEY); } catch (e) {}
+            closeSheet(); renderHome(); toast('称呼已更新');
+          };
+          if ($('nickSave')) $('nickSave').onclick = save;
+          if ($('nickInput')) $('nickInput').onkeydown = e => { if (e.key === 'Enter') save(); };
+        });
+    };
+    // 天气胶囊：点一下联网刷新，失败自动隐藏
+    if ($('heroWeather')) {
+      $('heroWeather').onclick = () => loadWeather(true);
+      loadWeather(false);
+    }
     if ($('btnMemoEdit')) $('btnMemoEdit').onclick = openMemo;
     if ($('memoCard')) $('memoCard').addEventListener('click', e => { if (!e.target.closest('#btnMemoEdit')) openMemo(); });
     if ($('btnBackupNow')) $('btnBackupNow').onclick = () => { try { localStorage.setItem('loanLedger.backupDismiss', isoDate(today0())); } catch (e) {} openSettings(); };
