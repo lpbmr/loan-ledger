@@ -430,10 +430,11 @@
       detail = `${daysBetween(p.due, t)} 天后`;
     }
     const dim = st === 'paid' ? ' dim' : '';
-    const sub = `${esc(loan.bank)}<i class="dot"></i>第${p.i}/${total}期` + (detail ? `<i class="dot"></i><span>${detail}</span>` : '');
+    const bankDot = bankMeta(loan.bank).c;
+    const sub = `<i class="bank-dot" style="background:${bankDot}"></i>${esc(loan.bank)}<i class="dot"></i>第${p.i}/${total}期` + (detail ? `<i class="dot"></i><span>${detail}</span>` : '');
     const preTag = p.balloon ? '<span class="bill-flag balloon">还本金</span>' : (p.principal > 0 && loan.type === 'interest_first' ? '<span class="bill-flag prepay">提前还本</span>' : '');
     return `<div class="bill ${st}${dim}" data-loan="${loan.id}" data-ym="${p.ym}" data-key="${esc(recKey(p))}">
-      <div class="date-tile"><b>${p.due.getDate()}</b><span>${p.due.getMonth() + 1}月 ${weekCN(p.due)}</span></div>
+      <div class="date-tile" style="border-left:3px solid ${bankDot}"><b>${p.due.getDate()}</b><span>${p.due.getMonth() + 1}月 ${weekCN(p.due)}</span></div>
       <div class="bill-main">
         <div class="bill-name">${esc(loan.name)}${preTag}</div>
         <div class="bill-sub"><span>${sub}</span></div>
@@ -453,21 +454,96 @@
     return Array.from(groups.entries()).map(([bank, items]) => {
       if (items.length < 2) return items.map(billRowHTML).join(''); // 单笔照旧
       const collapsed = !!foldCfg[bank];
-      let due = 0, paidCnt = 0;
-      items.forEach(b => { due += Number(b.p.amount) || 0; if (b.st === 'paid') paidCnt++; });
+      const byDay = items.slice().sort((a, b) => a.p.due - b.p.due);
+      const dueParts = byDay.map(b => `${b.p.due.getDate()}号应还：${fmtInt(b.p.amount)}`);
       const rows = items.map(billRowHTML).join('');
       return `<div class="bank-group ${collapsed ? 'collapsed' : ''}" data-bank="${esc(bank)}">
         <div class="bank-group-head" data-group-bank="${esc(bank)}">
           ${bankAvatar(bank)}
           <div class="bank-group-tx">
-            <b>${esc(bank)}</b>
-            <span>${items.length} 笔 · 应还 ¥${fmt(due)} · ${paidCnt}/${items.length} 已还</span>
+            <b>${esc(bank)} · ${items.length}笔</b>
+            <span>${dueParts.join(' · ')}</span>
           </div>
           <svg class="bank-group-chev" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
         </div>
         <div class="bank-group-items">${rows}</div>
       </div>`;
     }).join('');
+  }
+
+  // 最快结清的贷款：在未结清的贷款里，找剩余期数最少（并列则看预计结清日最早）
+  function renderFastest() {
+    const host = $('fastestCard'); if (!host) return;
+    const cands = state.loans.map(loan => {
+      const sched = schedOf(loan);
+      const s = loanStats(loan, sched);
+      const last = sched.length ? sched[sched.length - 1].due : null;
+      return { loan, s, last };
+    }).filter(x => !x.s.done);
+    if (!cands.length) { host.style.display = 'none'; return; }
+    cands.sort((a, b) => a.s.remainPeriods - b.s.remainPeriods || (a.last - b.last));
+    const f = cands[0];
+    const m = bankMeta(f.loan.bank);
+    host.style.display = 'block';
+    host.innerHTML = `<div class="fast-top"><span class="fast-ico">🏁</span><span class="fast-title">最快结清</span><span class="fast-tag">还剩 ${f.s.remainPeriods} 期</span></div>
+      <div class="fast-body">${bankAvatar(f.loan.bank, 'fast-bk')}
+        <div class="fast-info"><b>${esc(f.loan.name)}</b><span>${esc(f.loan.bank)} · 预计 ${fmtDate(f.last)} 结清 · 剩余本金 ¥${fmtShort(f.s.remaining).slice(1)}</span></div>
+      </div>`;
+    host.onclick = () => openLoanDetail(f.loan.id);
+  }
+
+  // 统计明细弹层：kind = paid | remaining | interest
+  function openStatDetail(kind) {
+    const year = new Date().getFullYear();
+    const titleMap = { paid: `${year}年已还明细`, remaining: '剩余本金明细', interest: '已付利息明细（按贷款）' };
+    const rows = [];
+    let total = 0;
+    state.loans.forEach(loan => {
+      const sched = schedOf(loan);
+      const s = loanStats(loan, sched);
+      let val = 0, sub = '';
+      if (kind === 'paid') {
+        let prin = 0, int = 0;
+        sched.forEach(p => {
+          if (p.ym.slice(0, 4) !== String(year)) return;
+          const rec = getRec(loan.id, p);
+          if (rec && Number(rec.amount) > 0) {
+            const it = Math.min(p.interest, Number(rec.amount));
+            int += it; prin += round2(Number(rec.amount) - it);
+          }
+        });
+        val = round2(prin + int);
+        sub = `本金 ¥${fmt(prin)} · 利息 ¥${fmt(int)}`;
+      } else if (kind === 'remaining') {
+        val = s.remaining;
+        sub = `已还 ${s.paidCount}/${s.total} 期 · 剩余 ${s.remainPeriods} 期`;
+      } else {
+        val = s.interestPaid;
+        sub = `已还 ${s.paidCount}/${s.total} 期 · 本金 ¥${fmt(loan.principal)}`;
+      }
+      total += val;
+      rows.push({ loan, val, sub, bank: loan.bank });
+    });
+    rows.sort((a, b) => b.val - a.val);
+    const badge = kind === 'interest' ? '累计利息' : (kind === 'remaining' ? '待还本金' : '今年累计');
+    const head = `<div class="sd-sum"><span>${badge}</span><b>¥${fmt(total)}</b><span class="sd-sum-note">共 ${rows.length} 笔贷款</span></div>`;
+    const list = rows.map(r => {
+      const pct = total > 0 ? (r.val / total * 100) : 0;
+      return `<div class="sd-row">
+        ${bankAvatar(r.bank, 'sd-bk')}
+        <div class="sd-main">
+          <div class="sd-line"><b>${esc(r.loan.name)}</b><span>¥${fmt(r.val)}</span></div>
+          <div class="sd-sub">${esc(r.bank)} · ${r.sub}</div>
+          <div class="sd-bar"><i style="width:${pct.toFixed(1)}%"></i></div>
+        </div>
+      </div>`;
+    }).join('');
+    const note = kind === 'interest' ? '<div class="sd-note">利息按每笔贷款实际已还记录逐期累计，点击某笔贷款可查看完整账单。</div>' : '';
+    openSheet(titleMap[kind], head + list + note, () => {
+      document.querySelectorAll('#sheetBody .sd-row').forEach((el, i) => {
+        el.onclick = () => { const r = rows[i]; closeSheet(); openLoanDetail(r.loan.id); };
+      });
+    });
   }
 
   /* =========================================================
@@ -578,9 +654,12 @@
     // stats
     const gs = globalStats();
     $('homeStats').innerHTML = `
-      <div class="st"><div class="k">${curYear}年已还</div><div class="v green" title="¥${fmt(gs.yearPaid)}"><small>¥</small>${fmtShort(gs.yearPaid).slice(1)}</div></div>
-      <div class="st"><div class="k">剩余本金</div><div class="v blue" title="¥${fmt(gs.remaining)}"><small>¥</small>${fmtShort(gs.remaining).slice(1)}</div></div>
-      <div class="st"><div class="k">累计已付利息</div><div class="v amber" title="¥${fmt(gs.interestPaid)}"><small>¥</small>${fmtShort(gs.interestPaid).slice(1)}</div></div>`;
+      <div class="st clickable" data-stat="paid"><div class="k">${curYear}年已还 <span class="st-q">›</span></div><div class="v green" title="¥${fmt(gs.yearPaid)}"><small>¥</small>${fmtShort(gs.yearPaid).slice(1)}</div></div>
+      <div class="st clickable" data-stat="remaining"><div class="k">剩余本金 <span class="st-q">›</span></div><div class="v blue" title="¥${fmt(gs.remaining)}"><small>¥</small>${fmtShort(gs.remaining).slice(1)}</div></div>
+      <div class="st clickable" data-stat="interest"><div class="k">累计已付利息 <span class="st-q">›</span></div><div class="v amber" title="¥${fmt(gs.interestPaid)}"><small>¥</small>${fmtShort(gs.interestPaid).slice(1)}</div></div>`;
+
+    // 最快结清的贷款
+    renderFastest();
 
     // 备忘录
     const memoBody = $('memoBody');
@@ -1744,6 +1823,8 @@
     document.addEventListener('click', e => {
       const go = e.target.closest('[data-goto]');
       if (go) switchTab(go.getAttribute('data-goto'));
+      const st = e.target.closest('[data-stat]');
+      if (st) openStatDetail(st.getAttribute('data-stat'));
     });
     $('btnSettings').onclick = openSettings;
     // 头像：点圆形头像选照片，压缩到 256px 存本地
