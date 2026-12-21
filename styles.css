@@ -64,21 +64,16 @@ a { text-decoration: none; cursor: pointer; }
 }
 .hero::before { width: 220px; height: 220px; right: -70px; top: -90px; background: radial-gradient(circle, rgba(130, 205, 255, .45), rgba(130, 205, 255, 0) 70%); }
 .hero::after { width: 260px; height: 260px; left: -110px; bottom: -150px; background: radial-gradient(circle, rgba(64, 235, 180, .35), rgba(64, 235, 180, 0) 70%); }
-.hero-head { display: flex; align-items: center; gap: 11px; padding: 2px 4px 0; }
+.hero-head { display: flex; align-items: center; gap: 12px; padding: 2px 4px 0; margin-top: 14px; }
 .hero-avatar {
-  position: relative; flex: 0 0 auto; width: 54px; height: 54px; border-radius: 50%;
+  position: relative; flex: 0 0 auto; width: 60px; height: 60px; border-radius: 50%;
   border: 3px solid #fff; padding: 0; cursor: pointer;
   background: linear-gradient(135deg, #5B8DFF, #2F6BFF); color: #fff;
   display: grid; place-items: center; overflow: visible;
   box-shadow: 0 4px 14px rgba(47, 107, 255, .28);
 }
 .hero-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
-.hero-avatar > span { font-size: 22px; font-weight: 700; line-height: 1; }
-.avatar-cam {
-  position: absolute; right: -2px; bottom: -2px; width: 18px; height: 18px; padding: 3px;
-  border-radius: 50%; background: #fff; color: #2F6BFF; box-sizing: content-box;
-  border: 1px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .16);
-}
+.hero-avatar > span { font-size: 24px; font-weight: 700; line-height: 1; }
 .hero-avatar:active { transform: scale(.94); }
 .hero-greet { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .hero-greet b { font-size: 17px; font-weight: 700; color: var(--ink); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
