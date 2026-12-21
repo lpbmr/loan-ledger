@@ -1,4 +1,4 @@
-const CACHE = 'loan-ledger-v9';
+const CACHE = 'loan-ledger-v10';
 const ASSETS = [
   './',
   './index.html',
