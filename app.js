@@ -454,8 +454,14 @@
     return Array.from(groups.entries()).map(([bank, items]) => {
       if (items.length < 2) return items.map(billRowHTML).join(''); // 单笔照旧
       const collapsed = !!foldCfg[bank];
-      const byDay = items.slice().sort((a, b) => a.p.due - b.p.due);
-      const dueParts = byDay.map(b => `${b.p.due.getDate()}号应还：${fmtInt(b.p.amount)}`);
+      // 按还款日合并：同一天多笔金额相加
+      const dayMap = new Map();
+      items.forEach(b => {
+        const d = b.p.due.getDate();
+        dayMap.set(d, (dayMap.get(d) || 0) + (Number(b.p.amount) || 0));
+      });
+      const dueParts = Array.from(dayMap.entries()).sort((a, b) => a[0] - b[0])
+        .map(([d, amt]) => `${d}号应还：${fmtInt(amt)}`);
       const rows = items.map(billRowHTML).join('');
       return `<div class="bank-group ${collapsed ? 'collapsed' : ''}" data-bank="${esc(bank)}">
         <div class="bank-group-head" data-group-bank="${esc(bank)}">
